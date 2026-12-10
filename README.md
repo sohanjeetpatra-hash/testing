@@ -1,0 +1,179 @@
+# ViralLens — Chat With Your Documents
+
+Sign up, upload PDFs, ask questions about them in plain language, get answers
+with citations back to the exact document and page. Built from scratch with
+retrieval-augmented generation (RAG) — no third-party "chat with your docs"
+product or template.
+
+Everything runs **locally**: a local LLM and a local embedding model via
+[Ollama](https://ollama.com), no OpenAI/Anthropic/etc. API key required. That
+was a deliberate scope choice — see **Decisions and trade-offs** below for
+what it costs.
+
+## How to run it
+
+**Requires:** Docker and Docker Compose. Nothing else — no API keys, no
+accounts.
+
+```bash
+git clone <this repo>
+cd virallens   # or whatever you cloned it as
+docker compose up --build
+```
+
+Then open **http://localhost:3000**, sign up, upload a PDF, and ask it
+something.
+
+**First run will be slow** — `ollama-init` pulls two small models
+(`llama3.2:1b` for chat, `nomic-embed-text` for embeddings, ~1-2GB total) the
+first time only; they're cached in a Docker volume after that. Watch
+progress with:
+
+```bash
+docker compose logs -f ollama-init
+```
+
+Once `ollama-init` exits with code 0, the backend starts and the app is
+ready. Subsequent `docker compose up` runs skip the model download entirely.
+
+A deployed instance (if this README was submitted alongside a live URL) is
+linked separately — see the submission notes / PR description.
+
+## How it works
+
+```
+Browser → Next.js (frontend) → Express (backend) → Postgres+pgvector
+                                       ↓
+                                    Ollama (local LLM + local embeddings)
+```
+
+- **Auth**: email/password, bcrypt-hashed, JWT in an httpOnly cookie.
+  The frontend never talks to the backend directly from the browser — Next's
+  `rewrites()` proxies `/api/*` to the Express service, so the cookie is
+  always first-party regardless of how frontend/backend end up deployed
+  relative to each other (same host, different subdomains, whatever).
+- **Upload**: PDF only, 25MB cap. Parsed page-by-page with `pdfjs-dist`,
+  which also does a best-effort reconstruction of tables (see "Tables" under
+  Decisions below — this is the single biggest known limitation).
+- **Chunking**: per-page, ~1000 characters with overlap, so every chunk
+  carries one exact page number. Never chunks across a page boundary — we
+  traded slightly worse chunk boundaries for 100% accurate citations, because
+  "I need to see where each answer came from" was the most emphasized
+  requirement in the brief.
+- **Embeddings**: `nomic-embed-text` via local Ollama, stored as `vector(768)`
+  columns in Postgres (`pgvector` extension), indexed with `ivfflat` +
+  cosine distance.
+- **Retrieval**: top-6 nearest chunks by cosine similarity, scoped to the
+  authenticated user and to the *currently active* version of each document
+  (see Versioning below) — the SQL join makes it structurally impossible for
+  stale or another user's chunks to be retrieved, not just application-level
+  filtering.
+- **Generation**: `llama3.2:1b` via local Ollama, streamed token-by-token
+  over SSE. The system prompt instructs the model to answer only from the
+  numbered excerpts and to cite them inline (`[1]`, `[2]`...), and to say so
+  plainly if the excerpts don't contain the answer rather than guess.
+- **Citations**: returned alongside the streamed answer as a structured list
+  (document name, page number, the actual excerpt text, similarity score),
+  rendered as expandable chips in the UI.
+- **Versioning**: uploading a new version of an existing document
+  immediately supersedes the old one — as soon as the new version finishes
+  processing, the old version's chunks, vectors, and file are *hard deleted*
+  (not just flagged inactive), so there is no window where a question could
+  retrieve the old content, and nothing of the old version lingers on disk.
+- **Deletion**: deleting a document hard-deletes its row, every version,
+  every chunk/vector (`ON DELETE CASCADE`), and unlinks every file from disk.
+  Nothing soft-deleted, nothing recoverable — "when I delete something, I
+  expect it to be gone" was taken literally.
+- **Privacy / multi-tenancy**: every table that holds user content has a
+  `user_id` column, and every single query in `backend/src/db/queries.ts`
+  (the one file that's allowed to touch these tables) filters on it. There's
+  no static file server exposing uploads — the only way to read a file is
+  through an authenticated, per-user-scoped route.
+
+## Decisions and trade-offs
+
+- **Fully local AI stack (Ollama), not a hosted API.** No external API key,
+  nothing about your documents or questions ever leaves the machine the
+  containers run on. The cost: a 1-2B-parameter local model is noticeably
+  weaker than GPT-4-class models at nuanced reasoning over long context, and
+  CPU inference is slow for longer answers. For a product this size, I'd
+  normally pick a hosted frontier model for answer quality — I didn't here
+  because "fully local" was the explicit brief for this build.
+- **PDF table handling is heuristic, not a real table model.** `pdfjs-dist`
+  gives text positions; I cluster them into rows/columns by coordinate gaps
+  and render anything that looks tabular as pipe-separated cells. This
+  recovers simple tables (the kind Word/Sheets/Docs export) well enough for
+  retrieval, but mangles merged cells, multi-line cells, and rotated text.
+  A real fix is a layout-aware table model (e.g. a small vision model over
+  rendered page images) — out of scope for 48 hours; flagged here instead of
+  silently shipping something that quietly drops tables.
+- **No OCR for scanned (image-only) PDFs.** If a PDF has no extractable text
+  layer, ingestion fails loudly (`status: failed`, with a message) rather
+  than silently indexing nothing. Scanned documents are explicitly out of
+  scope for v1.
+- **Synchronous ingestion, not a job queue.** The upload request blocks until
+  parsing/chunking/embedding finishes, so the client always gets a document
+  that's either fully ready or explicitly failed — never a half-indexed one.
+  This is fine at take-home scale; a real product would move this to a
+  background queue (BullMQ/etc.) so a 300-page PDF doesn't hold a request
+  open for a couple of minutes.
+- **One PDF at a time, 25MB cap, no multi-file upload.** Kept the surface
+  area small on purpose; both are easy to lift later.
+- **No sharing / no teams.** Every document belongs to exactly one user,
+  which was explicit in the brief ("nobody else should ever see them").
+  No collaboration features were attempted.
+- **No rate limiting, no email verification, no password reset.** All real
+  gaps for production; left out to spend the 48 hours on the RAG pipeline
+  itself rather than auth plumbing.
+
+## What I chose not to build, and why
+
+- **Hosted-model fallback** (e.g. "use OpenAI if a key is present, else
+  Ollama") — would have doubled the auth/config surface and muddied the
+  "fully local" story for a take-home that's meant to show a focused v1.
+- **Multi-document cross-referencing UI** (picking which subset of documents
+  to chat against) — v1 searches across all of a user's ready documents by
+  similarity; it ranks relevant chunks regardless of which document they're
+  in, so this mostly matters at larger document counts than a review will
+  realistically test.
+- **Admin/analytics surface** — no one asked for it, and it's not where the
+  brief's emphasis was (data integrity, privacy, citations).
+
+## Biggest risks in this product
+
+1. **Answer quality ceiling from a 1-2B local model.** It will sometimes
+   misread its own retrieved context or answer less precisely than a larger
+   model would, especially on multi-step reasoning questions. Citations are
+   the mitigation — a wrong answer that's clearly 2 pages that don't support
+   it is far safer than the same wrong answer stated with false confidence.
+2. **Table reconstruction is heuristic.** A dense financial table with
+   merged header cells can come out scrambled, and a scrambled table fed to
+   the model produces a confidently wrong number. This is the single
+   highest-value thing to fix next.
+3. **No virus/content scanning on uploads.** A malicious PDF (e.g. a
+   decompression bomb, or one crafted to exploit a PDF-parsing
+   vulnerability) is only bounded by the 25MB size cap and a parse timeout
+   the library itself enforces — no sandboxing beyond the container boundary.
+4. **Synchronous ingestion means a very large/complex PDF can make an upload
+   request take a long time**, with nothing better than a spinner to show
+   for it. No queue, no retry-with-backoff if Ollama is momentarily
+   overloaded.
+5. **Single-process backend, no horizontal scaling story.** Fine for a
+   take-home review; would need the usual (stateless backend + managed
+   Postgres + a model-serving tier that can scale independently) for real
+   traffic.
+
+## Project layout
+
+```
+backend/    Express + TypeScript API, Postgres/pgvector access, Ollama client
+frontend/   Next.js (App Router) + Tailwind
+docker-compose.yml   One command to run the whole stack locally
+ai-docs/    AI setup used to build this (see below)
+```
+
+## AI setup
+
+See `ai-docs/CLAUDE.md` for the operating rules given to the AI assistant
+that built this, and `ai-docs/AI_MISTAKES.md` for a concrete example of the
+AI being wrong and how it was caught.

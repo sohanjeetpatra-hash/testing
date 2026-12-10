@@ -8,6 +8,7 @@ import {
   createDocument,
   createDocumentVersion,
   getDocumentForUser,
+  getLatestVersionNumber,
   hardDeleteDocument,
   listDocuments,
 } from "../db/queries";
@@ -91,7 +92,7 @@ router.post("/:id/versions", upload.single("file"), async (req: AuthedRequest, r
   if (!doc) return res.status(404).json({ error: "Document not found" });
   if (!req.file) return res.status(400).json({ error: "No file uploaded" });
 
-  const nextVersionNumber = (doc.active_version_id ? await currentVersionNumber(doc.id) : 0) + 1;
+  const nextVersionNumber = (await getLatestVersionNumber(doc.id)) + 1;
 
   const version = await createDocumentVersion({
     documentId: doc.id,
@@ -128,14 +129,5 @@ router.delete("/:id", async (req: AuthedRequest, res) => {
   await Promise.all(removedFiles.map((f) => fs.unlink(f.storage_path).catch(() => undefined)));
   res.status(204).send();
 });
-
-async function currentVersionNumber(documentId: string): Promise<number> {
-  const { pool } = await import("../db/pool");
-  const { rows } = await pool.query(
-    `SELECT version_number FROM document_versions WHERE document_id = $1 ORDER BY version_number DESC LIMIT 1`,
-    [documentId]
-  );
-  return rows[0]?.version_number ?? 0;
-}
 
 export default router;

@@ -113,6 +113,14 @@ export async function hardDeletePreviousVersions(documentId: string, keepVersion
   return rows as { id: string; storage_path: string }[];
 }
 
+export async function getLatestVersionNumber(documentId: string): Promise<number> {
+  const { rows } = await pool.query(
+    `SELECT version_number FROM document_versions WHERE document_id = $1 ORDER BY version_number DESC LIMIT 1`,
+    [documentId]
+  );
+  return rows[0]?.version_number ?? 0;
+}
+
 export async function getDocumentForUser(userId: string, documentId: string) {
   const { rows } = await pool.query(
     `SELECT * FROM documents WHERE id = $1 AND user_id = $2`,
