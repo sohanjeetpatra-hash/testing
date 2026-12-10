@@ -15,5 +15,8 @@ export function signToken(payload: TokenPayload): string {
 }
 
 export function verifyToken(token: string): TokenPayload {
-  return jwt.verify(token, SECRET as string) as TokenPayload;
+  // jwt.verify's return type (string | JwtPayload) shares no properties with
+  // our TokenPayload, so TS rejects a direct `as` cast between them — route
+  // through `unknown` deliberately rather than loosen the real return type.
+  return jwt.verify(token, SECRET as string) as unknown as TokenPayload;
 }

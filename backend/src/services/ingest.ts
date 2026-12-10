@@ -3,7 +3,6 @@ import { parsePdf } from "./pdfParser";
 import { chunkPages } from "./chunker";
 import { embedBatch } from "./ollama";
 import {
-  createDocumentVersion,
   markVersionReady,
   markVersionFailed,
   setActiveVersion,

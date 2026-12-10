@@ -77,4 +77,9 @@ export const api = {
     }),
   listMessages: (conversationId: string) =>
     request<any[]>(`/chat/conversations/${conversationId}/messages`),
+  ask: (conversationId: string, question: string) =>
+    request<{ message: { id: string; role: "assistant"; content: string; citations: import("./types").Citation[] } }>(
+      "/chat/ask",
+      { method: "POST", body: JSON.stringify({ conversationId, question }) }
+    ),
 };

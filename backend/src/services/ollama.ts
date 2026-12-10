@@ -40,39 +40,30 @@ export interface ChatMessage {
   content: string;
 }
 
-// Streams the model's response token-by-token via an async generator so the
-// route handler can forward chunks over SSE as they arrive.
-export async function* chatStream(messages: ChatMessage[]): AsyncGenerator<string> {
+// Non-streaming by design: an earlier version of this streamed tokens over
+// SSE through Next.js's next.config.mjs rewrite proxy, but that proxy path
+// (browser -> Next -> Express, see next.config.mjs) has documented cases of
+// buffering or cutting off streamed/chunked responses to an external
+// destination, and we have no way to verify end-to-end streaming behavior
+// against the actual deployment target before submitting. A single JSON
+// response after the model finishes is less impressive but is not a
+// guess — it degrades to "the user waits a couple extra seconds," never to
+// "the answer silently never arrives."
+export async function chat(messages: ChatMessage[]): Promise<string> {
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       model: CHAT_MODEL,
       messages,
-      stream: true,
+      stream: false,
       options: { temperature: 0.2 },
     }),
   });
-  if (!res.ok || !res.body) {
+  if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`Ollama chat failed (${res.status}): ${body}`);
   }
-
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buffer += decoder.decode(value, { stream: true });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      const parsed = JSON.parse(line) as { message?: { content?: string }; done?: boolean };
-      if (parsed.message?.content) {
-        yield parsed.message.content;
-      }
-    }
-  }
+  const data = (await res.json()) as { message?: { content?: string } };
+  return data.message?.content ?? "";
 }

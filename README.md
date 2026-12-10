@@ -68,11 +68,13 @@ Browser → Next.js (frontend) → Express (backend) → Postgres+pgvector
   (see Versioning below) — the SQL join makes it structurally impossible for
   stale or another user's chunks to be retrieved, not just application-level
   filtering.
-- **Generation**: `llama3.2:1b` via local Ollama, streamed token-by-token
-  over SSE. The system prompt instructs the model to answer only from the
-  numbered excerpts and to cite them inline (`[1]`, `[2]`...), and to say so
-  plainly if the excerpts don't contain the answer rather than guess.
-- **Citations**: returned alongside the streamed answer as a structured list
+- **Generation**: `llama3.2:1b` via local Ollama. The system prompt
+  instructs the model to answer only from the numbered excerpts and to cite
+  them inline (`[1]`, `[2]`...), and to say so plainly if the excerpts don't
+  contain the answer rather than guess. The answer is returned as a single
+  JSON response once the model finishes, not streamed token-by-token — see
+  "Decisions and trade-offs" below for why.
+- **Citations**: returned alongside the answer as a structured list
   (document name, page number, the actual excerpt text, similarity score),
   rendered as expandable chips in the UI.
 - **Versioning**: uploading a new version of an existing document
@@ -92,6 +94,17 @@ Browser → Next.js (frontend) → Express (backend) → Postgres+pgvector
 
 ## Decisions and trade-offs
 
+- **Chat answers are a single JSON response, not a token-by-token stream.**
+  The frontend never talks to the backend directly — every request goes
+  through Next's `rewrites()` proxy so the auth cookie stays first-party
+  (see "How it works"). Streaming a response through that kind of proxy to
+  an external destination is a known source of buffering/cut-off bugs, and
+  this was built and submitted without the ability to run the full stack
+  end-to-end to verify streaming actually reached the browser. Rather than
+  ship an unverified streaming path, the backend waits for the full answer
+  and returns it in one response; the UI shows a "Thinking…" indicator
+  instead of a typewriter effect. Worth revisiting once there's a real
+  environment to test it in.
 - **Fully local AI stack (Ollama), not a hosted API.** No external API key,
   nothing about your documents or questions ever leaves the machine the
   containers run on. The cost: a 1-2B-parameter local model is noticeably

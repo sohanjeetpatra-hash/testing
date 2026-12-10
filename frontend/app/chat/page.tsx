@@ -4,8 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Navbar } from "@/components/Navbar";
 import { RequireAuth } from "@/components/RequireAuth";
 import { CitationChip } from "@/components/CitationChip";
-import { api } from "@/lib/api";
-import { streamAsk } from "@/lib/streamChat";
+import { api, ApiError } from "@/lib/api";
 import type { ChatMessage, Conversation } from "@/lib/types";
 
 function ChatContent() {
@@ -60,31 +59,19 @@ function ChatContent() {
     setInput("");
     setError(null);
     setMessages((prev) => [...prev, { role: "user", content: question }]);
-    setMessages((prev) => [...prev, { role: "assistant", content: "" }]);
     setStreaming(true);
 
-    await streamAsk(activeId, question, {
-      onToken: (content) => {
-        setMessages((prev) => {
-          const next = [...prev];
-          next[next.length - 1] = {
-            ...next[next.length - 1],
-            content: next[next.length - 1].content + content,
-          };
-          return next;
-        });
-      },
-      onCitations: (citations) => {
-        setMessages((prev) => {
-          const next = [...prev];
-          next[next.length - 1] = { ...next[next.length - 1], citations };
-          return next;
-        });
-      },
-      onError: (message) => setError(message),
-      onDone: () => setStreaming(false),
-    });
-    setStreaming(false);
+    try {
+      const { message } = await api.ask(activeId, question);
+      setMessages((prev) => [
+        ...prev,
+        { id: message.id, role: "assistant", content: message.content, citations: message.citations },
+      ]);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Something went wrong answering that.");
+    } finally {
+      setStreaming(false);
+    }
   }
 
   return (
@@ -125,7 +112,7 @@ function ChatContent() {
                     m.role === "user" ? "bg-brand-600 text-white" : "bg-slate-100 text-slate-800"
                   }`}
                 >
-                  <p className="whitespace-pre-wrap">{m.content || (streaming && i === messages.length - 1 ? "…" : "")}</p>
+                  <p className="whitespace-pre-wrap">{m.content}</p>
                 </div>
                 {m.role === "assistant" && m.citations && m.citations.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
@@ -136,6 +123,13 @@ function ChatContent() {
                 )}
               </div>
             ))}
+            {streaming && (
+              <div className="text-left">
+                <div className="inline-block rounded-xl bg-slate-100 px-4 py-2 text-sm text-slate-400">
+                  Thinking…
+                </div>
+              </div>
+            )}
             <div ref={bottomRef} />
           </div>
           {error && <p className="px-6 pb-2 text-sm text-red-600">{error}</p>}

@@ -9,7 +9,7 @@ import {
   listMessages,
   searchSimilarChunks,
 } from "../db/queries";
-import { chatStream, embed } from "../services/ollama";
+import { chat, embed } from "../services/ollama";
 
 const router = Router();
 router.use(requireAuth);
@@ -36,8 +36,9 @@ const askSchema = z.object({
   question: z.string().min(1).max(4000),
 });
 
-// Server-Sent Events: streams the answer token-by-token, then a final
-// "citations" event with the chunks actually used, then "done".
+// Plain JSON request/response (not streamed — see services/ollama.ts for
+// why). Returns the full answer plus the citations it was built from in one
+// response body.
 router.post("/ask", async (req: AuthedRequest, res) => {
   const parsed = askSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -48,96 +49,73 @@ router.post("/ask", async (req: AuthedRequest, res) => {
   const convo = await getConversationForUser(req.userId!, conversationId);
   if (!convo) return res.status(404).json({ error: "Conversation not found" });
 
-  res.setHeader("Content-Type", "text/event-stream");
-  res.setHeader("Cache-Control", "no-cache");
-  res.setHeader("Connection", "keep-alive");
-  res.flushHeaders();
+  await insertMessage({
+    userId: req.userId!,
+    conversationId,
+    role: "user",
+    content: question,
+    citations: [],
+  });
 
-  const send = (event: string, data: unknown) => {
-    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-  };
+  const queryEmbedding = await embed(question);
+  // Scoped to req.userId inside searchSimilarChunks — one user's question
+  // can never retrieve another user's chunks, and a superseded document
+  // version is excluded by the active_version_id join.
+  const matches = await searchSimilarChunks(req.userId!, queryEmbedding, TOP_K);
 
-  try {
-    await insertMessage({
-      userId: req.userId!,
-      conversationId,
-      role: "user",
-      content: question,
-      citations: [],
-    });
-
-    const queryEmbedding = await embed(question);
-    // Scoped to req.userId inside searchSimilarChunks — one user's question
-    // can never retrieve another user's chunks, and a superseded document
-    // version is excluded by the active_version_id join.
-    const matches = await searchSimilarChunks(req.userId!, queryEmbedding, TOP_K);
-
-    if (matches.length === 0) {
-      const msg =
-        "I don't have any documents to search yet (or none matched closely enough). Upload a document first, then ask again.";
-      send("token", { content: msg });
-      await insertMessage({
-        userId: req.userId!,
-        conversationId,
-        role: "assistant",
-        content: msg,
-        citations: [],
-      });
-      send("citations", []);
-      send("done", {});
-      return res.end();
-    }
-
-    const contextBlock = matches
-      .map(
-        (m, i) =>
-          `[${i + 1}] (document: "${m.display_name}", page ${m.page_number ?? "?"})\n${m.content}`
-      )
-      .join("\n\n");
-
-    const systemPrompt = [
-      "You are a careful assistant that answers questions ONLY using the numbered",
-      "excerpts below, taken from the user's own uploaded documents.",
-      "Cite the excerpt number in brackets, like [1], right after any claim that",
-      "depends on it. If the excerpts don't contain the answer, say so plainly —",
-      "do not guess or use outside knowledge. A wrong answer is worse than no answer.",
-      "",
-      contextBlock,
-    ].join("\n");
-
-    let fullAnswer = "";
-    for await (const token of chatStream([
-      { role: "system", content: systemPrompt },
-      { role: "user", content: question },
-    ])) {
-      fullAnswer += token;
-      send("token", { content: token });
-    }
-
-    const citations = matches.map((m, i) => ({
-      index: i + 1,
-      documentId: m.document_id,
-      documentName: m.display_name,
-      pageNumber: m.page_number,
-      excerpt: m.content.slice(0, 280),
-      similarity: Number(m.similarity.toFixed(3)),
-    }));
-
-    await insertMessage({
+  if (matches.length === 0) {
+    const content =
+      "I don't have any documents to search yet (or none matched closely enough). Upload a document first, then ask again.";
+    const saved = await insertMessage({
       userId: req.userId!,
       conversationId,
       role: "assistant",
-      content: fullAnswer,
-      citations,
+      content,
+      citations: [],
     });
-
-    send("citations", citations);
-    send("done", {});
-    res.end();
-  } catch (err) {
-    send("error", { message: err instanceof Error ? err.message : "Something went wrong" });
-    res.end();
+    return res.json({ message: { id: saved.id, role: "assistant", content, citations: [] } });
   }
+
+  const contextBlock = matches
+    .map(
+      (m, i) =>
+        `[${i + 1}] (document: "${m.display_name}", page ${m.page_number ?? "?"})\n${m.content}`
+    )
+    .join("\n\n");
+
+  const systemPrompt = [
+    "You are a careful assistant that answers questions ONLY using the numbered",
+    "excerpts below, taken from the user's own uploaded documents.",
+    "Cite the excerpt number in brackets, like [1], right after any claim that",
+    "depends on it. If the excerpts don't contain the answer, say so plainly —",
+    "do not guess or use outside knowledge. A wrong answer is worse than no answer.",
+    "",
+    contextBlock,
+  ].join("\n");
+
+  const answer = await chat([
+    { role: "system", content: systemPrompt },
+    { role: "user", content: question },
+  ]);
+
+  const citations = matches.map((m, i) => ({
+    index: i + 1,
+    documentId: m.document_id,
+    documentName: m.display_name,
+    pageNumber: m.page_number,
+    excerpt: m.content.slice(0, 280),
+    similarity: Number(m.similarity.toFixed(3)),
+  }));
+
+  const saved = await insertMessage({
+    userId: req.userId!,
+    conversationId,
+    role: "assistant",
+    content: answer,
+    citations,
+  });
+
+  res.json({ message: { id: saved.id, role: "assistant", content: answer, citations } });
 });
 
 export default router;
