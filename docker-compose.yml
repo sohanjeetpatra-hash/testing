@@ -17,7 +17,7 @@ services:
       retries: 10
 
   ollama:
-    image: ollama/ollama:latest
+    build: ./ollama
     restart: unless-stopped
     volumes:
       - ollama-data:/root/.ollama
@@ -29,29 +29,14 @@ services:
       timeout: 5s
       retries: 20
 
-  # One-off job: pulls the two small local models the app needs, then exits.
-  # Runs once per fresh volume — subsequent `docker compose up` calls are a
-  # fast no-op because the models are already on the ollama-data volume.
-  # First run downloads ~1-2GB; expect several minutes depending on
-  # bandwidth. Progress is visible with `docker compose logs -f ollama-init`.
-  ollama-init:
-    image: ollama/ollama:latest
-    depends_on:
-      ollama:
-        condition: service_healthy
-    environment:
-      OLLAMA_HOST: ollama:11434
-    entrypoint: ["sh", "-c", "ollama pull llama3.2:1b && ollama pull nomic-embed-text"]
-    restart: "no"
-
   backend:
     build: ./backend
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
-      ollama-init:
-        condition: service_completed_successfully
+      ollama:
+        condition: service_healthy
     environment:
       DATABASE_URL: postgresql://virallens:virallens@postgres:5432/virallens
       JWT_SECRET: ${JWT_SECRET:-dev-only-change-me-before-deploying}

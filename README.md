@@ -24,17 +24,12 @@ docker compose up --build
 Then open **http://localhost:3000**, sign up, upload a PDF, and ask it
 something.
 
-**First run will be slow** — `ollama-init` pulls two small models
-(`llama3.2:1b` for chat, `nomic-embed-text` for embeddings, ~1-2GB total) the
-first time only; they're cached in a Docker volume after that. Watch
-progress with:
-
-```bash
-docker compose logs -f ollama-init
-```
-
-Once `ollama-init` exits with code 0, the backend starts and the app is
-ready. Subsequent `docker compose up` runs skip the model download entirely.
+**The first `--build` will be slow** — the `ollama` image's build step pulls
+the two small local models it needs (`llama3.2:1b` for chat,
+`nomic-embed-text` for embeddings, ~1-2GB total) and bakes them into the
+image, rather than downloading them on every container start. Once built,
+starting/stopping the stack is fast; you only pay that cost again if you
+change which models are used (see `ollama/Dockerfile`).
 
 A deployed instance (if this README was submitted alongside a live URL) is
 linked separately — see the submission notes / PR description.
