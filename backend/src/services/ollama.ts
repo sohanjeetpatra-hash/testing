@@ -5,7 +5,49 @@ const OLLAMA_URL = process.env.OLLAMA_URL || "http://ollama:11434";
 const CHAT_MODEL = process.env.OLLAMA_CHAT_MODEL || "llama3.2:1b";
 const EMBED_MODEL = process.env.OLLAMA_EMBED_MODEL || "nomic-embed-text";
 
+// LLM_PROVIDER=gemini swaps both calls to Google's Gemini REST API (free tier),
+// for hosts that cannot run Ollama (e.g. 512MB free plans). Default is ollama.
+const PROVIDER = process.env.LLM_PROVIDER || "ollama";
+const GEMINI_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+const GEMINI_CHAT_MODEL = process.env.GEMINI_CHAT_MODEL || "gemini-2.5-flash";
+const GEMINI_EMBED_MODEL = process.env.GEMINI_EMBED_MODEL || "gemini-embedding-001";
+
+async function geminiEmbed(text: string): Promise<number[]> {
+  const res = await fetch(`${GEMINI_BASE}/${GEMINI_EMBED_MODEL}:embedContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+    body: JSON.stringify({
+      content: { parts: [{ text }] },
+      outputDimensionality: 768, // must match vector(768) in the schema
+    }),
+  });
+  if (!res.ok) throw new Error(`Gemini embed failed (${res.status}): ${await res.text()}`);
+  const data = (await res.json()) as { embedding: { values: number[] } };
+  return data.embedding.values;
+}
+
+async function geminiChat(messages: ChatMessage[]): Promise<string> {
+  const system = messages.filter((m) => m.role === "system").map((m) => m.content).join("\n");
+  const contents = messages
+    .filter((m) => m.role !== "system")
+    .map((m) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const res = await fetch(`${GEMINI_BASE}/${GEMINI_CHAT_MODEL}:generateContent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-goog-api-key": GEMINI_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: system }] },
+      contents,
+      generationConfig: { temperature: 0.2 },
+    }),
+  });
+  if (!res.ok) throw new Error(`Gemini chat failed (${res.status}): ${await res.text()}`);
+  const data = (await res.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+  return (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+}
+
 export async function embed(text: string): Promise<number[]> {
+  if (PROVIDER === "gemini") return geminiEmbed(text);
   const res = await fetch(`${OLLAMA_URL}/api/embeddings`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -22,7 +64,7 @@ export async function embed(text: string): Promise<number[]> {
 export async function embedBatch(texts: string[]): Promise<number[][]> {
   // Ollama's /api/embeddings is single-prompt; we parallelize modestly to
   // keep ingestion of long PDFs from taking forever on CPU.
-  const CONCURRENCY = 4;
+  const CONCURRENCY = PROVIDER === "gemini" ? 2 : 4;
   const results: number[][] = new Array(texts.length);
   let next = 0;
   async function worker() {
@@ -50,6 +92,7 @@ export interface ChatMessage {
 // guess — it degrades to "the user waits a couple extra seconds," never to
 // "the answer silently never arrives."
 export async function chat(messages: ChatMessage[]): Promise<string> {
+  if (PROVIDER === "gemini") return geminiChat(messages);
   const res = await fetch(`${OLLAMA_URL}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
