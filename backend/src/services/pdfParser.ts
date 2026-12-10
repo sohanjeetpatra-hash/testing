@@ -12,8 +12,6 @@
 // something that silently drops tables (pdf-parse-only, which we tried
 // first, does exactly that — see ai-docs/AI_MISTAKES.md).
 
-import { createRequire } from "module";
-const require = createRequire(__filename);
 // legacy build runs in plain Node without DOM/worker setup
 const pdfjsLib = require("pdfjs-dist/legacy/build/pdf.js");
 
