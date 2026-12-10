@@ -34,6 +34,19 @@ change which models are used (see `ollama/Dockerfile`).
 A deployed instance (if this README was submitted alongside a live URL) is
 linked separately — see the submission notes / PR description.
 
+## Live demo deployment (free tier) - differences from the local stack
+
+The live instance runs on Render's free tier, which cannot host Ollama
+(models need ~2GB RAM vs a 512MB limit). It therefore uses hosted free-tier
+models instead: `CHAT_PROVIDER=groq` for answers and `EMBED_PROVIDER=gemini`
+for embeddings (`EMBED_PROVIDER=local` is an in-process fallback). Keys are
+environment variables set in the host dashboard, never committed. Consequences:
+document text and questions leave the server for those providers (the
+"fully local" guarantee only holds for `docker compose up`), and free
+services sleep when idle, so the first request after a pause can take about a
+minute. Do not switch embedding providers on a database that already holds
+documents; vectors from different models are not comparable.
+
 ## How it works
 
 ```
