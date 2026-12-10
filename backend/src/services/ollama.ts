@@ -64,7 +64,33 @@ async function geminiChat(messages: ChatMessage[]): Promise<string> {
   return (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
 }
 
+// EMBED_PROVIDER=local: in-process embeddings (all-MiniLM-L6-v2, 384 dims) via
+// transformers.js, so only a chat key (e.g. Groq) is needed. Vectors are
+// zero-padded to 768 to fit the schema's vector(768); padding with zeros does
+// not change cosine similarity. NOTE: embeddings from different providers live
+// in different vector spaces — don't switch EMBED_PROVIDER on a DB that
+// already has documents; re-upload them instead.
+// transformers.js is ESM-only and this backend compiles to CommonJS, so load
+// it with a real dynamic import that tsc won't rewrite into require().
+let localExtractor: Promise<any> | null = null;
+async function localEmbed(text: string): Promise<number[]> {
+  if (!localExtractor) {
+    localExtractor = (async () => {
+      const dynamicImport = new Function("m", "return import(m)") as (m: string) => Promise<any>;
+      const { pipeline, env } = await dynamicImport("@huggingface/transformers");
+      env.cacheDir = process.env.TRANSFORMERS_CACHE || "/tmp/transformers-cache";
+      return pipeline("feature-extraction", "Xenova/all-MiniLM-L6-v2", { dtype: "q8" });
+    })();
+  }
+  const extractor = await localExtractor;
+  const out = await extractor(text, { pooling: "mean", normalize: true });
+  const vec = Array.from(out.data as Float32Array);
+  while (vec.length < 768) vec.push(0);
+  return vec;
+}
+
 export async function embed(text: string): Promise<number[]> {
+  if (EMBED_PROVIDER === "local") return localEmbed(text);
   if (EMBED_PROVIDER === "gemini") return geminiEmbed(text);
   const res = await fetch(`${OLLAMA_URL}/api/embeddings`, {
     method: "POST",
@@ -82,7 +108,7 @@ export async function embed(text: string): Promise<number[]> {
 export async function embedBatch(texts: string[]): Promise<number[][]> {
   // Ollama's /api/embeddings is single-prompt; we parallelize modestly to
   // keep ingestion of long PDFs from taking forever on CPU.
-  const CONCURRENCY = EMBED_PROVIDER === "gemini" ? 2 : 4;
+  const CONCURRENCY = EMBED_PROVIDER === "ollama" ? 4 : 1;
   const results: number[][] = new Array(texts.length);
   let next = 0;
   async function worker() {
