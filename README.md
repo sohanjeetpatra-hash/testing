@@ -198,3 +198,19 @@ ai-docs/    AI setup used to build this (see below)
 See `ai-docs/CLAUDE.md` for the operating rules given to the AI assistant
 that built this, and `ai-docs/AI_MISTAKES.md` for a concrete example of the
 AI being wrong and how it was caught.
+
+## DocLens UI (frontend redesign)
+
+The frontend is a Next.js + TypeScript + Tailwind app: landing page (`/`), split-screen auth (`/login`, `/signup`) and a three-panel workspace (`/app`: library, chat, evidence/PDF preview). Light/dark/system themes use semantic CSS-variable tokens; motion is CSS-only and disabled under `prefers-reduced-motion`.
+
+### What the UI does not do (backend limits, not hidden)
+- **No version history**: replacing a document hard-deletes the old version, by design.
+- **Upload stages**: only real byte progress ("Uploading"), then one indeterminate "Processing" state until the backend returns. There are no sub-stages like "embedding 3/10".
+- **No passage highlighting** in the PDF: citations carry document, page and a trimmed excerpt, not coordinates. The preview jumps to the page only.
+- **PDF preview** is a browser-embedded viewer (limited on iOS) and may be unavailable on the free host because its disk is ephemeral.
+- **Retrieved vs cited**: the backend returns the top-6 passages even if the answer doesn't use them; the UI marks which were actually cited as `[n]`.
+- Questions search all of a user's ready documents (no per-document scoping).
+- Suggested questions are generic static prompts.
+
+### Verification status
+Typecheck and `next build` ran on Render's builder and succeeded. No automated tests, accessibility audit, or visual/device checks (320–1440px) have been run, so responsive and contrast behaviour is by design, not verified. The CI workflow (`.github/workflows/ci.yml`) runs typecheck and build for both apps.
