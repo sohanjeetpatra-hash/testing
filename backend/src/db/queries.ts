@@ -113,6 +113,18 @@ export async function hardDeletePreviousVersions(documentId: string, keepVersion
   return rows as { id: string; storage_path: string }[];
 }
 
+// Path of a document's active file, scoped to its owner (for the preview route).
+export async function getActiveFileForUser(userId: string, documentId: string) {
+  const { rows } = await pool.query(
+    `SELECT dv.storage_path, dv.original_filename
+     FROM documents d
+     JOIN document_versions dv ON dv.id = d.active_version_id
+     WHERE d.id = $1 AND d.user_id = $2 AND dv.status = 'ready'`,
+    [documentId, userId]
+  );
+  return (rows[0] ?? null) as { storage_path: string; original_filename: string } | null;
+}
+
 export async function getLatestVersionNumber(documentId: string): Promise<number> {
   const { rows } = await pool.query(
     `SELECT version_number FROM document_versions WHERE document_id = $1 ORDER BY version_number DESC LIMIT 1`,

@@ -7,6 +7,7 @@ import { AuthedRequest, requireAuth } from "../middleware/requireAuth";
 import {
   createDocument,
   createDocumentVersion,
+  getActiveFileForUser,
   getDocumentForUser,
   getLatestVersionNumber,
   hardDeleteDocument,
@@ -119,6 +120,22 @@ router.post("/:id/versions", upload.single("file"), async (req: AuthedRequest, r
       detail: err instanceof Error ? err.message : String(err),
     });
   }
+});
+
+// Authenticated, per-user inline PDF for the evidence viewer. 404 if the file
+// is gone (e.g. host with ephemeral disk) so the UI can degrade gracefully.
+router.get("/:id/file", async (req: AuthedRequest, res) => {
+  const file = await getActiveFileForUser(req.userId!, req.params.id);
+  if (!file) return res.status(404).json({ error: "File not found" });
+  try {
+    await fs.access(file.storage_path);
+  } catch {
+    return res.status(404).json({ error: "File is no longer available" });
+  }
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", "inline");
+  res.setHeader("Cache-Control", "private, max-age=300");
+  res.sendFile(path.resolve(file.storage_path));
 });
 
 router.delete("/:id", async (req: AuthedRequest, res) => {
