@@ -9,7 +9,7 @@ export type DialogSide = "center" | "left" | "right" | "bottom";
 const FOCUSABLE = 'a[href],button:not([disabled]),textarea,input,select,[tabindex]:not([tabindex="-1"])';
 
 const panel: Record<DialogSide, string> = {
-  center: "left-1/2 top-1/2 w-[min(92vw,30rem)] -translate-x-1/2 -translate-y-1/2 rounded-lg animate-rise",
+  center: "relative max-h-[88dvh] w-full max-w-[30rem] rounded-lg animate-rise",
   left: "left-0 top-0 h-dvh w-[min(88vw,22rem)] animate-slide-left border-r",
   right: "right-0 top-0 h-dvh w-[min(100vw,26rem)] animate-slide-right border-l",
   bottom: "bottom-0 left-0 right-0 max-h-[85dvh] rounded-t-lg animate-slide-up border-t pb-[env(safe-area-inset-bottom)]",
@@ -51,7 +51,7 @@ export function Dialog({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50">
+    <div className={cn("fixed inset-0 z-50", side === "center" && "flex items-center justify-center p-4")}>
       <div className="absolute inset-0 animate-fade bg-black/50 backdrop-blur-[2px]" onClick={onClose} aria-hidden="true" />
       <div
         ref={ref}
@@ -59,7 +59,7 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={cn("fixed flex flex-col border-line bg-surface shadow-pop outline-none", panel[side])}
+        className={cn(side === "center" ? "" : "fixed", "flex flex-col border border-line bg-surface shadow-pop outline-none", panel[side])}
       >
         <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <h2 className={cn("text-sm font-semibold", hideTitle && "sr-only")}>{title}</h2>
