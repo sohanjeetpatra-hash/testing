@@ -38,3 +38,29 @@ export interface ChatMessage {
   content: string;
   citations?: Citation[];
 }
+
+export type UploadPhase = "uploading" | "processing" | "ready" | "failed";
+
+export interface UploadItem {
+  id: string;
+  name: string;
+  size: number;
+  phase: UploadPhase;
+  progress: number; // 0..1, real bytes sent
+  error?: string;
+  file: File;
+  replaceDocumentId?: string;
+}
+
+/** What the evidence panel is showing: a retrieved passage or just a document. */
+export interface EvidenceTarget {
+  documentId: string;
+  documentName: string;
+  page: number | null;
+  /** Retrieved passage text (only set when opened from a real citation). */
+  excerpt?: string;
+  index?: number;
+  similarity?: number;
+  /** All citations of the message it came from, for prev/next navigation. */
+  siblings?: Citation[];
+}

@@ -49,6 +49,7 @@ export const api = {
   me: () => request<{ id: string; email: string }>("/auth/me"),
 
   listDocuments: () => request<import("./types").DocumentSummary[]>("/documents"),
+  fileUrl: (documentId: string) => `/api/documents/${documentId}/file`,
   uploadDocument: (file: File, displayName?: string) => {
     const form = new FormData();
     form.append("file", file);
@@ -83,3 +84,36 @@ export const api = {
       { method: "POST", body: JSON.stringify({ conversationId, question }) }
     ),
 };
+
+/**
+ * Upload with real byte-level progress (fetch cannot report upload progress).
+ * `onProgress` reports only what the browser actually sent; once all bytes are
+ * sent the server is parsing/embedding synchronously and reports no sub-stages,
+ * so the caller must show a single indeterminate "Processing" state.
+ */
+export function uploadWithProgress(
+  url: string,
+  file: File,
+  onProgress: (fraction: number, sentAll: boolean) => void,
+  signal?: AbortSignal
+): Promise<import("./types").DocumentSummary> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total, e.loaded >= e.total);
+    xhr.upload.onload = () => onProgress(1, true);
+    xhr.onerror = () => reject(new ApiError("Network error while uploading", 0));
+    xhr.onabort = () => reject(new ApiError("Upload cancelled", 0));
+    xhr.onload = () => {
+      let body: any = null;
+      try { body = JSON.parse(xhr.responseText); } catch {}
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(body);
+      reject(new ApiError(body?.detail || body?.error || `Upload failed (${xhr.status})`, xhr.status));
+    };
+    signal?.addEventListener("abort", () => xhr.abort());
+    const form = new FormData();
+    form.append("file", file);
+    xhr.send(form);
+  });
+}
