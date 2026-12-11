@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileText, Quote } from "lucide-react";
+import { FileText } from "lucide-react";
 import { cn } from "@/lib/cn";
 
 // Interactive illustration of the real citation interaction. The content is
@@ -17,11 +17,8 @@ export function Preview() {
   const src = SOURCES.find((s) => s.id === active)!;
   return (
     <figure className="relative">
-      <div className="overflow-hidden rounded-lg border border-line bg-surface shadow-pop">
-        <div className="flex items-center gap-1.5 border-b border-line px-4 py-2.5" aria-hidden="true">
-          <span className="h-2.5 w-2.5 rounded-full bg-line" /><span className="h-2.5 w-2.5 rounded-full bg-line" /><span className="h-2.5 w-2.5 rounded-full bg-line" />
-          <span className="ml-3 font-mono text-[11px] text-muted">DocLens — illustration</span>
-        </div>
+      <div className="overflow-hidden rounded-lg border border-line bg-surface ">
+        <div className="border-b border-line px-4 py-2.5 font-mono text-[11px] text-muted">Example</div>
         <div className="grid md:grid-cols-[1.25fr_1fr]">
           <div className="space-y-4 p-5 text-sm">
             <div className="ml-auto w-fit max-w-[85%] rounded-lg bg-accent px-3.5 py-2 text-accent-fg">What are the termination terms?</div>
@@ -34,7 +31,7 @@ export function Preview() {
           </div>
           <div className="border-t border-line bg-raised/50 p-5 md:border-l md:border-t-0" aria-live="polite">
             <p className="mb-3 flex items-center gap-2 font-mono text-[11px] uppercase tracking-wider text-muted"><FileText className="h-3.5 w-3.5" aria-hidden="true" />{src.doc} · p. {src.page}</p>
-            <blockquote key={src.id} className="animate-fade border-l-2 border-accent pl-3 text-sm leading-relaxed"><Quote className="mb-1 h-3.5 w-3.5 text-accent" aria-hidden="true" />{src.text}</blockquote>
+            <blockquote key={src.id} className="animate-fade border-l-2 border-accent pl-3 text-sm leading-relaxed">{src.text}</blockquote>
           </div>
         </div>
       </div>

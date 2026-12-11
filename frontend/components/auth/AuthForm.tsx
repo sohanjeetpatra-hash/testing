@@ -3,7 +3,7 @@
 import { FormEvent, useEffect, useId, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Eye, EyeOff, ShieldCheck, Quote, FileText } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/AuthContext";
 import { Button } from "@/components/ui/Button";
@@ -59,17 +59,10 @@ export function AuthForm({ mode }: { mode: Mode }) {
   return (
     <div className="grid min-h-dvh lg:grid-cols-2">
       {/* Brand panel (desktop) */}
-      <aside className="grain relative hidden overflow-hidden border-r border-line bg-surface lg:flex lg:flex-col lg:justify-between lg:p-12">
-        <div className="pointer-events-none absolute -left-24 -top-24 h-96 w-96 rounded-full bg-accent/15 blur-3xl" aria-hidden="true" />
+      <aside className="hidden border-r border-line bg-surface lg:flex lg:flex-col lg:justify-between lg:p-12">
         <Link href="/" aria-label="DocLens home"><Logo /></Link>
-        <div className="relative max-w-md">
-          <h2 className="font-serif text-5xl leading-[1.05] tracking-tight">Every answer, <em className="text-accent">traced</em> to its source.</h2>
-          <div className="mt-10 space-y-3 text-sm" aria-hidden="true">
-            <div className="flex items-center gap-3 rounded-md border border-line bg-bg/60 p-3 animate-rise"><FileText className="h-4 w-4 text-muted" /><span className="font-mono text-xs text-muted">your-document.pdf · p. 4</span></div>
-            <div className="ml-6 flex items-start gap-3 rounded-md border border-accent/40 bg-accent-soft p-3 animate-rise [animation-delay:120ms]"><Quote className="mt-0.5 h-4 w-4 shrink-0 text-accent" /><span className="text-fg/90">The exact passage behind an answer, one tap away.</span></div>
-          </div>
-        </div>
-        <p className="relative flex items-center gap-2 text-xs text-muted"><ShieldCheck className="h-4 w-4" aria-hidden="true" /> Documents are scoped to your account.</p>
+        <h2 className="max-w-md font-serif text-5xl leading-[1.05] tracking-tight">Every answer, traced to its source.</h2>
+        <p className="text-sm text-muted">Documents are scoped to your account.</p>
       </aside>
 
       <main id="main" className="flex flex-col px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] sm:px-10">

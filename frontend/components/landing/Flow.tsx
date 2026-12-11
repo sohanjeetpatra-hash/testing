@@ -7,7 +7,7 @@ export function Flow() {
         <path d="M150 70h60M310 70h60M470 70h60" strokeDasharray="4 5" className="[stroke:rgb(var(--accent))] opacity-60" />
       </g>
       {/* document */}
-      <g className="animate-drift" style={{ transformBox: "fill-box" }}>
+      <g>
         <rect x="52" y="28" width="76" height="92" rx="6" fill="rgb(var(--surface))" stroke="rgb(var(--line))" strokeWidth="1.5" />
         {[46, 58, 70, 82, 94].map((y, i) => <rect key={y} x="64" y={y} width={i === 4 ? 30 : 52} height="4" rx="2" fill="rgb(var(--muted))" opacity="0.5" />)}
       </g>

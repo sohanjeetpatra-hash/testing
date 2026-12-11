@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
-import { AlertCircle, ArrowUp, Check, Copy, RotateCw, Sparkles, FileText } from "lucide-react";
+import { AlertCircle, ArrowUp, Check, Copy, RotateCw, FileText } from "lucide-react";
 import type { ChatMessage, Citation } from "@/lib/types";
 import { Markdown, citedNumbers } from "./Markdown";
 import { Button } from "@/components/ui/Button";
@@ -52,8 +52,7 @@ export function Chat({
             <div className="space-y-4"><Skeleton className="ml-auto h-10 w-2/3" /><Skeleton className="h-24" /></div>
           ) : messages.length === 0 && !pending ? (
             <div className="flex animate-rise flex-col items-center pt-10 text-center sm:pt-20">
-              <Sparkles className="h-6 w-6 text-accent" aria-hidden="true" />
-              <h1 className="mt-4 font-serif text-4xl tracking-tight sm:text-5xl">Ask your documents.</h1>
+              <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">Ask your documents</h1>
               <p className="mt-3 max-w-md text-sm text-muted">
                 {hasDocuments ? "Answers come from your uploaded PDFs and cite the pages they were drawn from." : "Upload a PDF first, then ask questions about it."}
               </p>
