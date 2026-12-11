@@ -2,7 +2,92 @@
 @tailwind components;
 @tailwind utilities;
 
-html,
-body {
-  height: 100%;
+/* Design tokens. RGB triplets so Tailwind can apply alpha.
+   Dark values follow the brief's palette; light accent is darkened to keep
+   AA contrast for text on --surface, and the dark accent is lightened. */
+:root,
+[data-theme="light"] {
+  --bg: 248 249 252;
+  --surface: 255 255 255;
+  --raised: 241 242 247;
+  --line: 226 228 236;
+  --fg: 24 24 27;
+  --muted: 100 100 115; /* 5.4:1 on white */
+  --accent: 79 70 229;
+  --accent-fg: 255 255 255;
+  --accent-soft: 238 238 253;
+  --success: 21 128 61;
+  --warn: 161 98 7;
+  --danger: 185 28 28;
+  color-scheme: light;
 }
+[data-theme="dark"] {
+  --bg: 9 9 11;
+  --surface: 17 17 20;
+  --raised: 24 24 27;
+  --line: 39 39 42;
+  --fg: 250 250 250;
+  --muted: 161 161 170;
+  --accent: 129 140 248;
+  --accent-fg: 9 9 11;
+  --accent-soft: 30 31 54;
+  --success: 74 222 128;
+  --warn: 251 191 36;
+  --danger: 248 113 113;
+  color-scheme: dark;
+}
+
+@layer base {
+  html { background: rgb(var(--bg)); -webkit-text-size-adjust: 100%; }
+  body {
+    @apply bg-bg font-sans text-fg antialiased;
+    overflow-x: hidden;
+    transition: background-color 220ms ease, color 220ms ease;
+  }
+  /* Visible, consistent focus indicator (WCAG 2.2 AA). */
+  :focus-visible {
+    outline: 2px solid rgb(var(--accent));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+  ::selection { background: rgb(var(--accent) / 0.25); }
+  button, a, input, textarea, select { -webkit-tap-highlight-color: transparent; }
+}
+
+@layer components {
+  .grain::after {
+    content: "";
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.05;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+  .skeleton {
+    background: linear-gradient(90deg, rgb(var(--raised)) 25%, rgb(var(--line)) 50%, rgb(var(--raised)) 75%);
+    background-size: 200% 100%;
+  }
+  .prose-doc { line-height: 1.7; font-size: 0.95rem; overflow-wrap: anywhere; }
+  .prose-doc > * + * { margin-top: 0.85em; }
+  .prose-doc h1, .prose-doc h2, .prose-doc h3 { font-weight: 600; margin-top: 1.2em; }
+  .prose-doc ul { list-style: disc; padding-left: 1.25rem; }
+  .prose-doc ol { list-style: decimal; padding-left: 1.25rem; }
+  .prose-doc a { color: rgb(var(--accent)); text-decoration: underline; text-underline-offset: 2px; }
+  .prose-doc code { font-family: var(--font-mono); font-size: 0.85em; background: rgb(var(--raised)); padding: 0.1em 0.35em; border-radius: 4px; }
+  .prose-doc pre { background: rgb(var(--raised)); border: 1px solid rgb(var(--line)); border-radius: 8px; padding: 0.85rem 1rem; overflow-x: auto; }
+  .prose-doc pre code { background: none; padding: 0; }
+  .prose-doc .table-wrap { overflow-x: auto; border: 1px solid rgb(var(--line)); border-radius: 8px; }
+  .prose-doc table { border-collapse: collapse; width: 100%; font-size: 0.875rem; }
+  .prose-doc th, .prose-doc td { padding: 0.5rem 0.75rem; border-bottom: 1px solid rgb(var(--line)); text-align: left; white-space: nowrap; }
+  .prose-doc th { background: rgb(var(--raised)); font-weight: 600; }
+  .prose-doc tr:last-child td { border-bottom: 0; }
+}
+
+/* Respect reduced motion: kill transitions/animations app-wide. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+:root { --font-sans: var(--font-geist-sans); --font-mono: var(--font-geist-mono); }
