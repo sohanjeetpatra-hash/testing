@@ -63,7 +63,10 @@ export function Chat({
                   ))}
                 </div>
               ) : (
-                <Button variant="primary" className="mt-8" onClick={onUpload}>Upload a PDF</Button>
+                <div className="mt-8 flex w-full max-w-xs flex-col gap-2">
+                  <Button variant="primary" onClick={onUpload}>Upload a PDF</Button>
+                  <a href="/samples/northwind_customer_agreement_sample.pdf" download className="inline-flex min-h-[44px] items-center justify-center rounded-md border border-line bg-surface px-4 text-sm hover:bg-raised">Download a sample PDF to try</a>
+                </div>
               )}
             </div>
           ) : (
