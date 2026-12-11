@@ -40,6 +40,7 @@ const askSchema = z.object({
 // why). Returns the full answer plus the citations it was built from in one
 // response body.
 router.post("/ask", async (req: AuthedRequest, res) => {
+  try {
   const parsed = askSchema.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "conversationId and question are required" });
@@ -116,6 +117,14 @@ router.post("/ask", async (req: AuthedRequest, res) => {
   });
 
   res.json({ message: { id: saved.id, role: "assistant", content: answer, citations } });
+  } catch (err) {
+    // Express 4 does not catch rejected promises: without this a failing model
+    // provider crashes the whole process (seen as a 502 from the proxy).
+    console.error("chat/ask failed:", err);
+    if (!res.headersSent) {
+      res.status(502).json({ error: "The AI provider failed to answer. Please try again." });
+    }
+  }
 });
 
 export default router;
