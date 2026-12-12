@@ -8,6 +8,18 @@ const email = `demo+${Date.now()}@example.com`;
 const password = "demo-password-123";
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// Free-tier services sleep and Render serves a "waking up" page meanwhile.
+// Poll until the frontend serves the real app AND the backend (via the /api
+// rewrite) answers, so the recording does not start on an interstitial.
+for (let i = 0; i < 40; i++) {
+  try {
+    const html = await (await fetch(BASE, { signal: AbortSignal.timeout(30_000) })).text();
+    const api = await fetch(`${BASE}/api/auth/me`, { signal: AbortSignal.timeout(30_000) });
+    if (html.includes("DocLens") && api.status < 500) { console.log("services awake after", i, "tries"); break; }
+  } catch {}
+  await wait(8000);
+}
+
 const browser = await chromium.launch();
 const ctx = await browser.newContext({
   viewport: { width: 1280, height: 720 },
