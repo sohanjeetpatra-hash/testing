@@ -87,7 +87,7 @@ try {
   await page.getByLabel("Password", { exact: true }).pressSequentially(password, { delay: 40 });
   await wait(800);
   await page.getByRole("button", { name: "Create account" }).click();
-  await page.waitForURL("**/app", { timeout: 180_000 });
+  await page.waitForURL("**/workspace", { timeout: 180_000 });
   await wait(1500);
 
   await say("Now I upload a two-page sample contract.");

@@ -31,7 +31,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   const [status, setStatus] = useState<"idle" | "loading" | "success">("idle");
 
   useEffect(() => {
-    if (user && status === "idle") router.replace("/app");
+    if (user && status === "idle") router.replace("/workspace");
   }, [user, status, router]);
 
   const emailInvalid = touched.email && !/^\S+@\S+\.\S+$/.test(email);
@@ -47,7 +47,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
       await (mode === "signup" ? api.signup(email, password) : api.login(email, password));
       setStatus("success");
       await refresh();
-      router.push("/app");
+      router.push("/workspace");
     } catch (err) {
       setStatus("idle");
       setError(err instanceof ApiError ? err.message : "Something went wrong. Please try again.");
