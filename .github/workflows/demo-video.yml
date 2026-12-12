@@ -1,12 +1,15 @@
 name: Record demo video
 on:
   push:
+    branches: [main]
     paths: ["demo/**", ".github/workflows/demo-video.yml"]
   workflow_dispatch:
     inputs:
       base_url:
         description: Live frontend URL
         default: https://virallens-frontend-7ml2.onrender.com
+permissions:
+  contents: write
 jobs:
   record:
     runs-on: ubuntu-latest
@@ -30,7 +33,18 @@ jobs:
       - name: Convert to MP4
         if: always()
         run: |
-          for f in videos/*.webm; do [ -f "$f" ] && ffmpeg -y -i "$f" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "${f%.webm}.mp4"; done || true
+          f=$(ls videos/*.webm 2>/dev/null | head -1)
+          [ -n "$f" ] && ffmpeg -y -i "$f" -c:v libx264 -pix_fmt yuv420p -movflags +faststart videos/doclens-demo.mp4 || true
+      - name: Publish video to the demo-video branch (viewable from a phone)
+        if: always()
+        working-directory: .
+        run: |
+          [ -f demo/videos/doclens-demo.mp4 ] || exit 0
+          mkdir -p /tmp/pub && cp demo/videos/doclens-demo.mp4 /tmp/pub/
+          cd /tmp/pub && git init -q -b demo-video
+          git config user.name "github-actions" && git config user.email "actions@github.com"
+          git add . && git commit -qm "Demo video ${{ github.sha }}"
+          git push -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" demo-video
       - uses: actions/upload-artifact@v4
         if: always()
         with:
