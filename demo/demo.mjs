@@ -26,6 +26,8 @@ const ctx = await browser.newContext({
   recordVideo: { dir: "videos", size: { width: 1280, height: 720 } },
 });
 const page = await ctx.newPage();
+page.on("pageerror", (e) => console.log("PAGEERROR:", e.message));
+page.on("console", (m) => m.type() === "error" && console.log("CONSOLE:", m.text()));
 page.setDefaultTimeout(120_000); // free tier cold starts are slow
 
 async function caption(text) {
@@ -71,7 +73,15 @@ try {
     "Next.js and Tailwind on the front end, Express and Postgres with pgvector behind it."
   );
 
-  await page.getByRole("link", { name: "Get started" }).first().click();
+  try {
+    await page.getByRole("link", { name: "Get started" }).first().click({ timeout: 20_000 });
+  } catch (e) {
+    // Diagnose instead of silently timing out, then keep going via the URL.
+    console.log("Get started not clickable. URL:", page.url());
+    console.log("Body text:", (await page.locator("body").innerText().catch(() => "")).slice(0, 600));
+    await page.screenshot({ path: "videos/landing-debug.png" }).catch(() => {});
+    await page.goto(`${BASE}/signup`, { waitUntil: "load" });
+  }
   await say("I'll create an account. Documents are private to each account.");
   await page.getByLabel("Email").pressSequentially(email, { delay: 40 });
   await page.getByLabel("Password", { exact: true }).pressSequentially(password, { delay: 40 });
