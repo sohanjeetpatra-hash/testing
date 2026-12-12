@@ -28,8 +28,15 @@ async function caption(text) {
     el.textContent = t;
   }, text);
 }
+// Subtitles: each line stays on screen long enough to be read aloud (~2.6 words/sec).
+async function say(...lines) {
+  for (const l of lines) {
+    await caption(l);
+    await wait(Math.max(2200, l.split(/\s+/).length * 380));
+  }
+}
 async function ask(q, note) {
-  await caption(note);
+  await say(...(Array.isArray(note) ? note : [note]));
   const before = await page.getByRole("button", { name: "Copy answer" }).count();
   const box = page.getByLabel("Ask a question about your documents");
   await box.click();
@@ -46,11 +53,14 @@ async function ask(q, note) {
 try {
   // Warm the free-tier services before recording the interesting part.
   await page.goto(BASE, { waitUntil: "load" });
-  await caption("DocLens: chat with your documents, with citations");
-  await wait(3500);
+  await say(
+    "This is DocLens, a chat-with-your-documents app.",
+    "You upload PDFs, ask questions, and every answer cites the page it came from.",
+    "Next.js and Tailwind on the front end, Express and Postgres with pgvector behind it."
+  );
 
   await page.getByRole("link", { name: "Get started" }).first().click();
-  await caption("Sign up (documents are private per account)");
+  await say("I'll create an account. Documents are private to each account.");
   await page.getByLabel("Email").pressSequentially(email, { delay: 40 });
   await page.getByLabel("Password").pressSequentially(password, { delay: 40 });
   await wait(800);
@@ -58,32 +68,35 @@ try {
   await page.waitForURL("**/app", { timeout: 180_000 });
   await wait(1500);
 
-  await caption("Upload a PDF");
+  await say("Now I upload a two-page sample contract.");
   await page.getByRole("button", { name: "Upload PDF" }).first().click();
   await page.locator('input[type="file"]').setInputFiles("sample.pdf");
+  await caption("It is read page by page, split into passages that keep their page number, then embedded.");
   await page.getByText("Ready to ask questions.").waitFor({ timeout: 240_000 });
-  await caption("Parsed, chunked and embedded. Ready.");
-  await wait(2500);
+  await say("Uploading, then processing, then ready.");
   await page.getByRole("button", { name: "Close" }).first().click();
   await wait(1000);
 
-  await ask("What is the monthly platform fee?", "Ask a question");
-  await caption("Click a citation to see the exact source passage");
+  await ask("What is the monthly platform fee?", "I ask for the monthly platform fee.");
+  await say("The answer comes with numbered citations. I open one.");
   await page.getByRole("button", { name: /^Source 1:/ }).first().click().catch(async () => {
     await page.getByRole("button", { name: /northwind/i }).first().click();
   });
-  await wait(4500);
+  await say("I see the document, the page and the exact passage, so I can check the claim.");
 
-  await ask("What is the liability cap and what is excluded from it?", "Another question, answered from the document");
-  await ask("What is the company's headquarters address?", "Not in the document: it should say so instead of guessing");
+  await ask("What is the liability cap and what is excluded from it?", ["Now the liability cap.", "A model once misread this as the 12 months before termination. The contract says before the claim."]);
+  await ask("What is the company's headquarters address?", ["Something that is not in the document.", "It should say so instead of guessing."]);
 
-  await caption("Hard delete: removes the file, text chunks and vectors");
+  await say("Now I delete the document. This is a real hard delete.");
   await page.getByRole("button", { name: /^Delete / }).first().click();
   await wait(2500);
   await page.getByRole("button", { name: "Delete permanently" }).click();
   await wait(3500);
-  await caption("Decision I'd defend hardest: real deletion, no grace period");
-  await wait(4000);
+  await say(
+    "The file, every text chunk and every vector are removed.",
+    "The decision I would defend hardest: hard delete with no grace period.",
+    "Otherwise private content stays searchable after you believe it is gone."
+  );
 } catch (err) {
   console.error("Demo step failed:", err);
   await page.screenshot({ path: "videos/failure.png" }).catch(() => {});
