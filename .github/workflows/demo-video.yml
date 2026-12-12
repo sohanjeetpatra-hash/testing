@@ -1,0 +1,38 @@
+name: Record demo video
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: Live frontend URL
+        default: https://virallens-frontend-7ml2.onrender.com
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: demo
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: npm install
+      - run: npx playwright install --with-deps chromium
+      - name: Wake the free-tier services
+        run: |
+          for i in 1 2 3 4 5 6; do curl -s -o /dev/null -m 60 "${{ inputs.base_url }}" && break; sleep 10; done
+      - name: Record
+        run: node demo.mjs
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+      - name: Convert to MP4
+        if: always()
+        run: |
+          for f in videos/*.webm; do [ -f "$f" ] && ffmpeg -y -i "$f" -c:v libx264 -pix_fmt yuv420p -movflags +faststart "${f%.webm}.mp4"; done || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: doclens-demo
+          path: |
+            demo/videos/*.mp4
+            demo/videos/*.png
