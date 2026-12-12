@@ -36,7 +36,7 @@ async function caption(text) {
     if (!el) {
       el = document.createElement("div");
       el.id = "__cap";
-      el.style.cssText = "position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:99999;max-width:80%;padding:10px 18px;border-radius:8px;background:rgba(0,0,0,.82);color:#fff;font:600 18px system-ui;text-align:center";
+      el.style.cssText = "position:fixed;left:50%;bottom:96px;pointer-events:none;transform:translateX(-50%);z-index:99999;max-width:80%;padding:10px 18px;border-radius:8px;background:rgba(0,0,0,.82);color:#fff;font:600 18px system-ui;text-align:center";
       document.body.appendChild(el);
     }
     el.textContent = t;
