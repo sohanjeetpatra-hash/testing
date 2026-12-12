@@ -62,7 +62,7 @@ try {
   await page.getByRole("link", { name: "Get started" }).first().click();
   await say("I'll create an account. Documents are private to each account.");
   await page.getByLabel("Email").pressSequentially(email, { delay: 40 });
-  await page.getByLabel("Password").pressSequentially(password, { delay: 40 });
+  await page.getByLabel("Password", { exact: true }).pressSequentially(password, { delay: 40 });
   await wait(800);
   await page.getByRole("button", { name: "Create account" }).click();
   await page.waitForURL("**/app", { timeout: 180_000 });
@@ -88,7 +88,9 @@ try {
   await ask("What is the company's headquarters address?", ["Something that is not in the document.", "It should say so instead of guessing."]);
 
   await say("Now I delete the document. This is a real hard delete.");
-  await page.getByRole("button", { name: /^Delete / }).first().click();
+  const del = page.getByRole("button", { name: /^Delete / }).first();
+  await del.hover().catch(() => {});
+  await del.click();
   await wait(2500);
   await page.getByRole("button", { name: "Delete permanently" }).click();
   await wait(3500);
